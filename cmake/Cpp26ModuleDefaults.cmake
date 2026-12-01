@@ -1,0 +1,90 @@
+#
+# Copyright (c) Contributors to the Open 3D Engine Project.
+# For complete copyright and license terms please see the LICENSE at the root of this distribution.
+#
+# SPDX-License-Identifier: Apache-2.0 OR MIT
+#
+#
+
+# Opt-in C++26 module flag normalization for O3DE module-bearing gems.
+#
+# Including this file has zero effect on non-module O3DE targets. Only targets
+# that explicitly call `o3de_apply_cpp26_module_defaults(<target>)` or link
+# `O3DE::Cpp26ModuleFlags` receive these flags.
+#
+# Purpose:
+#   When multiple C++26 gems enable `import std;` under CMake 4.5 + Ninja
+#   Multi-Config + GCC 16+, any divergence in BMI-affecting compile options or
+#   preprocessor definitions causes CMake/Ninja to synthesize duplicate `std.cc`
+#   BMI targets (or fail with BMI mismatch errors). This helper normalizes the
+#   canonical BMI-affecting flag tuple so all participating Tier 1 targets share
+#   a single `std` BMI per build configuration (debug / profile / release).
+#
+# Standalone builds outside O3DE (CMake 4.5):
+#   CMake 4.5 gates `CXX_MODULE_STD ON` (`import std;`) behind the experimental
+#   `CMAKE_EXPERIMENTAL_CXX_IMPORT_STD` UUID, which must be set *before*
+#   `project()` in standalone `Code/Modules/CMakeLists.txt` builds. O3DE sets
+#   this variable during engine bootstrap; standalone builds outside O3DE must
+#   set the matching CMake 4.5 UUID (or pass `-DCMAKE_EXPERIMENTAL_CXX_IMPORT_STD=...`)
+#   before invoking `project()`.
+
+include_guard(GLOBAL)
+
+if(NOT (CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+        AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "16.0"))
+    message(FATAL_ERROR
+        "Cpp26ModuleDefaults.cmake requires GNU GCC >= 16.0 "
+        "(detected: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}).")
+endif()
+
+if(NOT TARGET O3DE::Cpp26ModuleFlags)
+    add_library(O3DE::Cpp26ModuleFlags INTERFACE)
+
+    target_compile_features(O3DE::Cpp26ModuleFlags INTERFACE cxx_std_26)
+
+    # Canonical BMI-affecting flag tuple shared across all Tier 1 C++26 module targets:
+    #   -fexceptions                          : C++26 domain modules use exceptions internally
+    #                                           (caught at the noexcept .Bridge firewall)
+    #   -ffp-contract=off                     : deterministic FP math across inline/template .ixx
+    #   -freflection                          : C++26 reflection support (shared with sqlgenCPP)
+    #   -fcontracts / ignore                  : enforce P2900 contracts in Debug/Profile;
+    #                                           ignore in Release with zero stdc++exp dependency
+    target_compile_options(O3DE::Cpp26ModuleFlags INTERFACE
+        -fexceptions
+        -ffp-contract=off
+        -freflection
+        $<IF:$<CONFIG:Debug,Profile>,-fcontracts,-fcontract-evaluation-semantic=ignore>
+    )
+
+    target_link_libraries(O3DE::Cpp26ModuleFlags INTERFACE
+        $<$<CONFIG:Debug,Profile>:stdc++exp>
+    )
+endif()
+
+# Applies the canonical C++26 module properties, BMI-normalized flags, and
+# strict private warnings (with -Werror intentionally OFF) to `<target>`.
+function(o3de_apply_cpp26_module_defaults target_name)
+    if(NOT TARGET "${target_name}")
+        message(FATAL_ERROR
+            "o3de_apply_cpp26_module_defaults: '${target_name}' is not a valid CMake target.")
+    endif()
+
+    set_target_properties("${target_name}" PROPERTIES
+        CXX_STANDARD 26
+        CXX_STANDARD_REQUIRED ON
+        CXX_EXTENSIONS OFF
+        CXX_SCAN_FOR_MODULES ON
+        CXX_MODULE_STD ON
+        POSITION_INDEPENDENT_CODE ON
+    )
+
+    target_link_libraries("${target_name}" PUBLIC O3DE::Cpp26ModuleFlags)
+
+    # Strict warnings are PRIVATE so they never perturb consumer BMIs; -Werror stays OFF.
+    target_compile_options("${target_name}" PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wshadow
+    )
+endfunction()
