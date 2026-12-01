@@ -38,9 +38,10 @@ if(NOT (CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
 endif()
 
 if(NOT TARGET O3DE::Cpp26ModuleFlags)
-    add_library(O3DE::Cpp26ModuleFlags INTERFACE)
+    add_library(o3de_cpp26_module_flags INTERFACE)
+    add_library(O3DE::Cpp26ModuleFlags ALIAS o3de_cpp26_module_flags)
 
-    target_compile_features(O3DE::Cpp26ModuleFlags INTERFACE cxx_std_26)
+    target_compile_features(o3de_cpp26_module_flags INTERFACE cxx_std_26)
 
     # Canonical BMI-affecting flag tuple shared across all Tier 1 C++26 module targets:
     #   -fexceptions                          : C++26 domain modules use exceptions internally
@@ -49,24 +50,31 @@ if(NOT TARGET O3DE::Cpp26ModuleFlags)
     #   -freflection                          : C++26 reflection support (shared with sqlgenCPP)
     #   -fcontracts / ignore                  : enforce P2900 contracts in Debug/Profile;
     #                                           ignore in Release with zero stdc++exp dependency
-    target_compile_options(O3DE::Cpp26ModuleFlags INTERFACE
+    target_compile_options(o3de_cpp26_module_flags INTERFACE
         -fexceptions
         -ffp-contract=off
         -freflection
         $<IF:$<CONFIG:Debug,Profile>,-fcontracts,-fcontract-evaluation-semantic=ignore>
     )
 
-    target_link_libraries(O3DE::Cpp26ModuleFlags INTERFACE
+    target_link_libraries(o3de_cpp26_module_flags INTERFACE
         $<$<CONFIG:Debug,Profile>:stdc++exp>
     )
 endif()
 
 # Applies the canonical C++26 module properties, BMI-normalized flags, and
 # strict private warnings (with -Werror intentionally OFF) to `<target>`.
+# Optional second argument: PUBLIC (default, for .Modules libraries) or PRIVATE
+# (for .Bridge / .TestImpl leaves consumed by C++20 O3DE targets).
 function(o3de_apply_cpp26_module_defaults target_name)
     if(NOT TARGET "${target_name}")
         message(FATAL_ERROR
             "o3de_apply_cpp26_module_defaults: '${target_name}' is not a valid CMake target.")
+    endif()
+
+    set(_o3de_cpp26_vis "PUBLIC")
+    if(ARGC GREATER 1)
+        set(_o3de_cpp26_vis "${ARGV1}")
     endif()
 
     set_target_properties("${target_name}" PROPERTIES
@@ -78,7 +86,7 @@ function(o3de_apply_cpp26_module_defaults target_name)
         POSITION_INDEPENDENT_CODE ON
     )
 
-    target_link_libraries("${target_name}" PUBLIC O3DE::Cpp26ModuleFlags)
+    target_link_libraries("${target_name}" ${_o3de_cpp26_vis} O3DE::Cpp26ModuleFlags)
 
     # Strict warnings are PRIVATE so they never perturb consumer BMIs; -Werror stays OFF.
     target_compile_options("${target_name}" PRIVATE
