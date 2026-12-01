@@ -1,30 +1,24 @@
 {
     "gem_name": "${Name}",
-    "version": "${Version}",
-    "display_name": "${DisplayName}",
-    "license": "${License}",
-    "license_url": "${LicenseURL}",
-    "origin": "${Origin}",
-    "origin_url": "${OriginURL}",
+    "version": "1.0.0",
+    "display_name": "${Name}",
+    "license": "private",
+    "license_url": "",
+    "origin": "rzDmyth",
+    "origin_url": "",
     "type": "Code",
-    "summary": "${Summary}",
+    "summary": "Tier 1 C++26 modular O3DE gem.",
     "canonical_tags": [
         "Gem"
     ],
     "user_tags": [
-        "${UserTags}"
+        "${Name}"
     ],
     "platforms": [
-        "${Platforms}"
+        "Linux"
     ],
-    "icon_path": "${IconPath}",
-    "requirements": "${Requirements}",
-    "documentation_url": "${DocumentationURL}",
-    "dependencies": [
-    ],
-    "repo_uri": "${RepoURI}",
-    "compatible_engines": [
-    ],
-    "engine_api_dependencies":[
-    ]
+    "icon_path": "preview.png",
+    "requirements": "",
+    "documentation_url": "",
+    "dependencies": []
 }

@@ -1,21 +1,14 @@
-// {BEGIN_LICENSE}
-/*
- * Copyright (c) Contributors to the Open 3D Engine Project.
- * For complete copyright and license terms please see the LICENSE at the root of this distribution.
- *
- * SPDX-License-Identifier: Apache-2.0 OR MIT
- *
- */
-// {END_LICENSE}
-
 #include <AzTest/AzTest.h>
+#include "Bridge/${Name}Bridge.h"
+#include "Tests/Clients/${Name}ModuleTestImpl.h"
 
-#include <Clients/${Name}ModuleBridge.h>
-
-TEST(${SanitizedCppName}ModuleTest, FormatGreetingReturnsExpectedText)
+namespace ${Name}
 {
-    const std::string greeting = ${SanitizedCppName}::GetModuleGreeting("O3DE");
-    EXPECT_EQ(greeting, "Hello from C++20 module, O3DE");
+    TEST(${Name}BridgeTest, AddViaBridgeAndTestImpl)
+    {
+        EXPECT_EQ(Bridge::Add(20, 22), 42);
+        EXPECT_EQ(TestImpl::RunCoreSmokeCheck(), 42);
+    }
 }
 
 AZ_UNIT_TEST_HOOK(DEFAULT_UNIT_TEST_ENV);

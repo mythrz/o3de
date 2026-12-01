@@ -5,8 +5,8 @@
     "restricted_platform_relative_path": "Templates/CppModuleGem",
     "license": "Apache-2.0 or MIT",
     "license_url": "https://github.com/o3de/o3de/blob/development/LICENSE.txt",
-    "display_name": "C++20 Module Gem Template",
-    "summary": "A code gem template demonstrating opt-in C++20 named modules with O3DE's ly_add_target.",
+    "display_name": "C++26 Module Gem Template",
+    "summary": "A Tier 1 code gem template with O3DE-free C++26 modules (.ixx, import std;), Cpp26ModuleDefaults.cmake, .Bridge, and .TestImpl.",
     "canonical_tags": [
         "Template",
         "Gem"
@@ -43,10 +43,6 @@
         },
         {
             "file": "Code/${NameLower}_api_files.cmake",
-            "isTemplated": true
-        },
-        {
-            "file": "Code/${NameLower}_module_files.cmake",
             "isTemplated": true
         },
         {
@@ -182,14 +178,6 @@
             "isTemplated": true
         },
         {
-            "file": "Code/Source/Clients/${Name}ModuleBridge.cpp",
-            "isTemplated": true
-        },
-        {
-            "file": "Code/Source/Clients/${Name}ModuleBridge.h",
-            "isTemplated": true
-        },
-        {
             "file": "Code/Source/Clients/${Name}SystemComponent.cpp",
             "isTemplated": true
         },
@@ -228,6 +216,38 @@
         {
             "file": "preview.png",
             "isTemplated": false
+        },
+        {
+            "file": "Code/${NameLower}_bridge_files.cmake",
+            "isTemplated": true
+        },
+        {
+            "file": "Code/${NameLower}_testimpl_files.cmake",
+            "isTemplated": true
+        },
+        {
+            "file": "Code/Modules/CMakeLists.txt",
+            "isTemplated": true
+        },
+        {
+            "file": "Code/Modules/Tests/${NameLower}_core_tests.cpp",
+            "isTemplated": true
+        },
+        {
+            "file": "Code/Source/Bridge/${Name}Bridge.h",
+            "isTemplated": true
+        },
+        {
+            "file": "Code/Source/Bridge/${Name}Bridge.cpp",
+            "isTemplated": true
+        },
+        {
+            "file": "Code/Tests/Clients/${Name}ModuleTestImpl.h",
+            "isTemplated": true
+        },
+        {
+            "file": "Code/Tests/Clients/${Name}ModuleTestImpl.cpp",
+            "isTemplated": true
         }
     ],
     "createDirectories": [
@@ -284,6 +304,12 @@
         },
         {
             "dir": "Registry"
+        },
+        {
+            "dir": "Code/Source/Bridge"
+        },
+        {
+            "dir": "Code/Modules/Tests"
         }
     ]
 }

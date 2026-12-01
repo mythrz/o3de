@@ -9,8 +9,6 @@
 set(FILES
     Source/${Name}ModuleInterface.cpp
     Source/${Name}ModuleInterface.h
-    Source/Clients/${Name}ModuleBridge.cpp
-    Source/Clients/${Name}ModuleBridge.h
     Source/Clients/${Name}SystemComponent.cpp
     Source/Clients/${Name}SystemComponent.h
 )

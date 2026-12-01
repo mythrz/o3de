@@ -1,21 +1,18 @@
-// {BEGIN_LICENSE}
-/*
- * Copyright (c) Contributors to the Open 3D Engine Project.
- * For complete copyright and license terms please see the LICENSE at the root of this distribution.
- *
- * SPDX-License-Identifier: Apache-2.0 OR MIT
- *
- */
-// {END_LICENSE}
-
-#include "Clients/${Name}ModuleBridge.h"
+#include "Bridge/${Name}Bridge.h"
 
 import ${NameLower}.core;
 
-namespace ${SanitizedCppName}
+namespace ${Name}::Bridge
 {
-    std::string GetModuleGreeting(std::string_view name)
+    int Add(int a, int b) noexcept
     {
-        return Core::FormatGreeting(name);
+        try
+        {
+            return ${Name}Core::Add(a, b);
+        }
+        catch (...)
+        {
+            return 0;
+        }
     }
-} // namespace ${SanitizedCppName}
+}

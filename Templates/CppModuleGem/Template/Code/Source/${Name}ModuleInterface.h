@@ -1,3 +1,4 @@
+#pragma once
 // {BEGIN_LICENSE}
 /*
  * Copyright (c) Contributors to the Open 3D Engine Project.
