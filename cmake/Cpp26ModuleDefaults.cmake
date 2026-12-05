@@ -30,24 +30,26 @@
 
 include_guard(GLOBAL)
 
-if(NOT (CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
-        AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "16.0"))
-    message(FATAL_ERROR
-        "Cpp26ModuleDefaults.cmake requires GNU GCC >= 16.0 "
-        "(detected: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}).")
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+   AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "16.0")
+    set(O3DE_CPP26_MODULE_DEFAULTS_AVAILABLE TRUE CACHE INTERNAL
+        "Whether Cpp26ModuleDefaults.cmake is supported by the active C++ compiler")
+else()
+    set(O3DE_CPP26_MODULE_DEFAULTS_AVAILABLE FALSE CACHE INTERNAL
+        "Whether Cpp26ModuleDefaults.cmake is supported by the active C++ compiler")
 endif()
 
-if(NOT TARGET O3DE::Cpp26ModuleFlags)
+if(O3DE_CPP26_MODULE_DEFAULTS_AVAILABLE AND NOT TARGET O3DE::Cpp26ModuleFlags)
     add_library(o3de_cpp26_module_flags INTERFACE)
     add_library(O3DE::Cpp26ModuleFlags ALIAS o3de_cpp26_module_flags)
 
     target_compile_features(o3de_cpp26_module_flags INTERFACE cxx_std_26)
 
-    # Canonical BMI-affecting flag tuple shared across all Tier 1 C++26 module targets:
+    # Canonical BMI-affecting flag tuple shared across participating C++26 module targets:
     #   -fexceptions                          : C++26 domain modules use exceptions internally
     #                                           (caught at the noexcept .Bridge firewall)
     #   -ffp-contract=off                     : deterministic FP math across inline/template .ixx
-    #   -freflection                          : C++26 reflection support (shared with sqlgenCPP)
+    #   -freflection                          : C++26 reflection support (P2996)
     #   -fcontracts / ignore                  : enforce P2900 contracts in Debug/Profile;
     #                                           ignore in Release with zero stdc++exp dependency
     target_compile_options(o3de_cpp26_module_flags INTERFACE
@@ -67,6 +69,12 @@ endif()
 # Optional second argument: PUBLIC (default, for .Modules libraries) or PRIVATE
 # (for .Bridge / .TestImpl leaves consumed by C++20 O3DE targets).
 function(o3de_apply_cpp26_module_defaults target_name)
+    if(NOT O3DE_CPP26_MODULE_DEFAULTS_AVAILABLE OR NOT TARGET O3DE::Cpp26ModuleFlags)
+        message(FATAL_ERROR
+            "o3de_apply_cpp26_module_defaults requires GNU GCC >= 16.0 "
+            "(detected: ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}).")
+    endif()
+
     if(NOT TARGET "${target_name}")
         message(FATAL_ERROR
             "o3de_apply_cpp26_module_defaults: '${target_name}' is not a valid CMake target.")

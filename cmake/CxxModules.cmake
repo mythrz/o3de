@@ -15,6 +15,7 @@
 
 set(_o3de_cxx_modules_supported FALSE)
 set(_o3de_cxx_import_std_supported FALSE)
+set(_o3de_cxx_reflection_supported FALSE)
 
 if(NOT O3DE_SCRIPT_ONLY AND CMAKE_VERSION VERSION_GREATER_EQUAL "3.28")
     set(_o3de_generator_supports_modules FALSE)
@@ -64,16 +65,25 @@ if(NOT O3DE_SCRIPT_ONLY AND CMAKE_VERSION VERSION_GREATER_EQUAL "3.28")
        AND _o3de_compiler_supports_import_std)
         set(_o3de_cxx_import_std_supported TRUE)
     endif()
+
+    if(_o3de_cxx_modules_supported
+       AND _o3de_cxx_import_std_supported
+       AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+       AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL "16.1")
+        set(_o3de_cxx_reflection_supported TRUE)
+    endif()
 endif()
 
 ly_set(PAL_TRAIT_BUILD_CXX_MODULES_SUPPORTED ${_o3de_cxx_modules_supported})
 ly_set(PAL_TRAIT_BUILD_CXX_IMPORT_STD_SUPPORTED ${_o3de_cxx_import_std_supported})
+ly_set(PAL_TRAIT_BUILD_CXX_REFLECTION_SUPPORTED ${_o3de_cxx_reflection_supported})
 
 # File extensions recognized as C++20 module interface units
 ly_set(O3DE_CXX_MODULE_EXTENSIONS ".ixx" ".cppm" ".ccm" ".cxxm")
 
 unset(_o3de_cxx_modules_supported)
 unset(_o3de_cxx_import_std_supported)
+unset(_o3de_cxx_reflection_supported)
 unset(_o3de_generator_supports_modules)
 unset(_o3de_generator_supports_import_std)
 unset(_o3de_compiler_supports_modules)

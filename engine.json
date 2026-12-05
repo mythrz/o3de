@@ -114,6 +114,7 @@
         "Templates/GameplayGem",
         "Templates/AssetGem",
         "Templates/AddTestsToProject",
+        "Templates/CppModuleGem",
         "Templates/CppToolGem",
         "Templates/DefaultComponent",
         "Templates/DefaultGem",
