@@ -56,6 +56,7 @@ ly_append_configurations_options(
     COMPILATION_C
         -fno-exceptions
         -fvisibility=default
+        -fno-semantic-interposition
         -Wall
         -Werror
 
@@ -67,6 +68,7 @@ ly_append_configurations_options(
     COMPILATION_CXX
         -fno-exceptions
         -fvisibility=default
+        -fno-semantic-interposition
         -Wall
         -Werror
 
