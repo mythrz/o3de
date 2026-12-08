@@ -247,6 +247,11 @@ CLyShine::~CLyShine()
     AZ::Render::Bootstrap::NotificationBus::Handler::BusDisconnect();
     LyShinePassDataRequestBus::Handler::BusDisconnect();
 
+    if (m_uiCanvasManager)
+    {
+        m_uiCanvasManager->DestroyLoadedCanvases(false);
+    }
+
     UiCanvasComponent::Shutdown();
 
     // must be done after UiCanvasComponent::Shutdown

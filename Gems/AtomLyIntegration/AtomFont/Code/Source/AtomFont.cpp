@@ -358,11 +358,12 @@ AZ::AtomFont::~AtomFont()
 {
     Data::AssetBus::Handler::BusDisconnect();
 
+    // Release persisted font families while FontQueryInterface is still registered
+    // so their custom deleters invoke ReleaseFontFamily() and clean up reverse lookups.
+    m_persistedFontFamilies.clear();
+
     AZ::Interface<AzFramework::FontQueryInterface>::Unregister(this);
     m_defaultFontDrawInterface = nullptr;
-
-    // Persist fonts for application lifetime to prevent unnecessary work
-    m_persistedFontFamilies.clear();
 
     for (FontMapItor it = m_fonts.begin(), itEnd = m_fonts.end(); it != itEnd; )
     {
@@ -490,6 +491,10 @@ FontFamilyPtr AZ::AtomFont::LoadFontFamily(const char* fontFamilyName)
                         {
                             ReleaseFontFamily(fontFamily);
                         }
+                        else
+                        {
+                            delete fontFamily;
+                        }
                     });
 
                     // Map the font family name both by path and by name defined
@@ -538,6 +543,10 @@ FontFamilyPtr AZ::AtomFont::LoadFontFamily(const char* fontFamilyName)
                 if (AZ::Interface<AzFramework::FontQueryInterface>::Get())
                 {
                     ReleaseFontFamily(fontFamily);
+                }
+                else
+                {
+                    delete fontFamily;
                 }
             });
 

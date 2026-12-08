@@ -411,6 +411,7 @@ namespace LyShine
 
         if (m_lyShine)
         {
+            m_lyShine->Reset();
             AZ::Interface<ILyShine>::Unregister(m_lyShine.get());
             m_lyShine.reset();
         }

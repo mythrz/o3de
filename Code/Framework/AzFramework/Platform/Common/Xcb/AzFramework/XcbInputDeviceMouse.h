@@ -79,6 +79,14 @@ namespace AzFramework
         //! Create barriers.
         void CreateBarriers(xcb_window_t window, bool create);
 
+        //! Lazily create/release a transparent 1x1 XCB cursor for pointer hiding/confinement.
+        xcb_cursor_t EnsureBlankCursor();
+        void ReleaseBlankCursor();
+
+        //! Acquire/release an XCB pointer grab confined to the given window (works on X11 and XWayland).
+        bool GrabPointer(xcb_window_t window, bool cursorShown);
+        void UngrabPointer();
+
         //! Helper function.
         void SystemCursorStateToLogic(SystemCursorState systemCursorState, bool& confined, bool& cursorShown);
 
@@ -168,6 +176,16 @@ namespace AzFramework
 
         //! Will be true if the cursor is shown else false.
         bool m_cursorShown;
+
+        //! Reusable 1x1 transparent cursor created lazily per XCB connection.
+        xcb_cursor_t m_blankCursor = XCB_CURSOR_NONE;
+
+        //! Tracks active xcb_grab_pointer state.
+        bool m_pointerGrabbed = false;
+        xcb_window_t m_grabWindow = XCB_WINDOW_NONE;
+
+        //! Tracks whether XFixesHideCursor was successfully called so ShowCursor avoids BadMatch (error 8).
+        bool m_xfixesCursorHidden = false;
 
         struct XFixesBarrierProperty
         {

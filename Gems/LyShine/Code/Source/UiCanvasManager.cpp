@@ -650,6 +650,10 @@ void UiCanvasManager::DestroyLoadedCanvases(bool keepCrossLevelCanvases)
     {
         UnloadCanvas(canvasEntityId);
     }
+
+    // Flush any deferred canvas deletions immediately when not inside a recursive update,
+    // ensuring UI components release font and render resources before shutdown tears them down.
+    DeleteCanvasesQueuedForDeletion();
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

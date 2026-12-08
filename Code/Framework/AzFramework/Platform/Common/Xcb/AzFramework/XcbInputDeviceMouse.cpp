@@ -6,10 +6,20 @@
  *
  */
 
+#include <AzCore/Console/IConsole.h>
 #include <AzCore/std/typetraits/integral_constant.h>
 #include <AzFramework/API/ApplicationAPI_Linux.h>
 #include <AzFramework/XcbConnectionManager.h>
 #include <AzFramework/XcbInputDeviceMouse.h>
+
+AZ_CVAR(
+    bool,
+    in_xcbAllowCursorCaptureUnderDebugger,
+    true,
+    nullptr,
+    AZ::ConsoleFunctorFlags::Null,
+    "Allow XCB cursor hiding and pointer confinement while a debugger is attached. "
+    "Focus-out / Alt+Tab always releases the grab cleanly.");
 
 namespace AzFramework
 {
@@ -98,7 +108,18 @@ namespace AzFramework
     {
         XcbEventHandlerBus::Handler::BusDisconnect();
 
+        UngrabPointer();
+        if (m_focusWindow != XCB_WINDOW_NONE && s_xcbConnection)
+        {
+            const uint32_t cursorNone = XCB_NONE;
+            xcb_change_window_attributes(s_xcbConnection, m_focusWindow, XCB_CW_CURSOR, &cursorNone);
+        }
         SetSystemCursorState(SystemCursorState::Unknown);
+        ReleaseBlankCursor();
+        if (s_xcbConnection)
+        {
+            xcb_flush(s_xcbConnection);
+        }
     }
 
     InputDeviceMouse::Implementation* XcbInputDeviceMouse::Create(InputDeviceMouse& inputDevice)
@@ -149,9 +170,7 @@ namespace AzFramework
 
     void XcbInputDeviceMouse::CreateBarriers(xcb_window_t window, bool create)
     {
-        // Don't create any barriers if we are debugging. This will cause artifacts but better then
-        // a confined cursor during debugging.
-        if (AZ::Debug::Trace::Instance().IsDebuggerPresent())
+        if (create && !in_xcbAllowCursorCaptureUnderDebugger && AZ::Debug::Trace::Instance().IsDebuggerPresent())
         {
             AZ_Warning("XcbInput", false, "Debugger running. Barriers will not be created.");
             return;
@@ -328,6 +347,92 @@ namespace AzFramework
         }
     }
 
+    xcb_cursor_t XcbInputDeviceMouse::EnsureBlankCursor()
+    {
+        if (m_blankCursor != XCB_CURSOR_NONE || !s_xcbConnection || !s_xcbScreen)
+        {
+            return m_blankCursor;
+        }
+
+        const xcb_pixmap_t blankPixmap = xcb_generate_id(s_xcbConnection);
+        xcb_create_pixmap(s_xcbConnection, 1, blankPixmap, s_xcbScreen->root, 1, 1);
+
+        const xcb_cursor_t cursor = xcb_generate_id(s_xcbConnection);
+        xcb_create_cursor(
+            s_xcbConnection,
+            cursor,
+            blankPixmap,
+            blankPixmap,
+            0, 0, 0,
+            0, 0, 0,
+            0, 0);
+
+        xcb_free_pixmap(s_xcbConnection, blankPixmap);
+        m_blankCursor = cursor;
+        return m_blankCursor;
+    }
+
+    void XcbInputDeviceMouse::ReleaseBlankCursor()
+    {
+        if (m_blankCursor != XCB_CURSOR_NONE && s_xcbConnection)
+        {
+            xcb_free_cursor(s_xcbConnection, m_blankCursor);
+            m_blankCursor = XCB_CURSOR_NONE;
+        }
+    }
+
+    bool XcbInputDeviceMouse::GrabPointer(xcb_window_t window, bool cursorShown)
+    {
+        if (!s_xcbConnection || window == XCB_WINDOW_NONE)
+        {
+            return false;
+        }
+
+        if (!in_xcbAllowCursorCaptureUnderDebugger && AZ::Debug::Trace::Instance().IsDebuggerPresent())
+        {
+            return false;
+        }
+
+        const xcb_cursor_t grabCursor = cursorShown ? XCB_NONE : EnsureBlankCursor();
+        const uint16_t eventMask = XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION;
+        const xcb_grab_pointer_cookie_t cookie = xcb_grab_pointer(
+            s_xcbConnection,
+            /*owner_events=*/1,
+            /*grab_window=*/window,
+            /*event_mask=*/eventMask,
+            /*pointer_mode=*/XCB_GRAB_MODE_ASYNC,
+            /*keyboard_mode=*/XCB_GRAB_MODE_ASYNC,
+            /*confine_to=*/window,
+            /*cursor=*/grabCursor,
+            /*time=*/XCB_CURRENT_TIME);
+
+        xcb_generic_error_t* error = nullptr;
+        const XcbStdFreePtr<xcb_grab_pointer_reply_t> reply{ xcb_grab_pointer_reply(s_xcbConnection, cookie, &error) };
+        if (error)
+        {
+            free(error);
+            return false;
+        }
+        if (reply && reply->status == XCB_GRAB_STATUS_SUCCESS)
+        {
+            m_pointerGrabbed = true;
+            m_grabWindow = window;
+            return true;
+        }
+        return false;
+    }
+
+    void XcbInputDeviceMouse::UngrabPointer()
+    {
+        if (m_pointerGrabbed && s_xcbConnection)
+        {
+            xcb_ungrab_pointer(s_xcbConnection, XCB_CURRENT_TIME);
+            xcb_flush(s_xcbConnection);
+        }
+        m_pointerGrabbed = false;
+        m_grabWindow = XCB_WINDOW_NONE;
+    }
+
     void XcbInputDeviceMouse::HandleCursorState(xcb_window_t window, SystemCursorState systemCursorState)
     {
         if (m_captureCursor)
@@ -337,7 +442,23 @@ namespace AzFramework
             const bool cursorShown = (systemCursorState == SystemCursorState::ConstrainedAndVisible) ||
                 (systemCursorState == SystemCursorState::UnconstrainedAndVisible);
 
-            CreateBarriers(window, confined);
+            if (confined && window != XCB_WINDOW_NONE)
+            {
+                if (GrabPointer(window, cursorShown))
+                {
+                    CreateBarriers(window, false);
+                }
+                else
+                {
+                    CreateBarriers(window, true);
+                }
+            }
+            else
+            {
+                UngrabPointer();
+                CreateBarriers(window, false);
+            }
+
             ShowCursor(window, cursorShown);
         }
     }
@@ -427,43 +548,50 @@ namespace AzFramework
 
     void XcbInputDeviceMouse::ShowCursor(xcb_window_t window, bool show)
     {
-        if (!show && AZ::Debug::Trace::Instance().IsDebuggerPresent())
+        if (!show && !in_xcbAllowCursorCaptureUnderDebugger && AZ::Debug::Trace::Instance().IsDebuggerPresent())
         {
             return;
         }
 
-        xcb_void_cookie_t cookie;
+        if (!s_xcbConnection || window == XCB_WINDOW_NONE)
+        {
+            return;
+        }
+
+        const uint32_t winCursor = show ? XCB_NONE : EnsureBlankCursor();
+        xcb_change_window_attributes(s_xcbConnection, window, XCB_CW_CURSOR, &winCursor);
+
         if (show)
         {
-            cookie = xcb_xfixes_show_cursor_checked(s_xcbConnection, window);
+            if (m_xfixesCursorHidden)
+            {
+                const xcb_void_cookie_t cookie = xcb_xfixes_show_cursor_checked(s_xcbConnection, window);
+                const XcbStdFreePtr<xcb_generic_error_t> xcbError{ xcb_request_check(s_xcbConnection, cookie) };
+                m_xfixesCursorHidden = false;
+                if (xcbError && xcbError->error_code != XCB_MATCH)
+                {
+                    AZ_Warning("XcbInput", false, "ShowCursor failed: %d", xcbError->error_code);
+                }
+            }
         }
-        else
+        else if (!m_xfixesCursorHidden)
         {
-            cookie = xcb_xfixes_hide_cursor_checked(s_xcbConnection, window);
+            const xcb_void_cookie_t cookie = xcb_xfixes_hide_cursor_checked(s_xcbConnection, window);
+            const XcbStdFreePtr<xcb_generic_error_t> xcbError{ xcb_request_check(s_xcbConnection, cookie) };
+            if (!xcbError)
+            {
+                m_xfixesCursorHidden = true;
+            }
         }
-
-        const XcbStdFreePtr<xcb_generic_error_t> xcbError{ xcb_request_check(s_xcbConnection, cookie) };
-
-        if (xcbError)
-        {
-            AZ_Warning("XcbInput", false, "ShowCursor failed: %d", xcbError->error_code);
-
-            return;
-        }
-
-        // ATTN In the following part we will when cursor gets hidden store the position of the cursor in screen space
-        // not window space. We use that to re-position when showing the cursor again. Is this the correct
-        // behavior?
 
         const bool cursorWasHidden = !m_cursorShown;
         m_cursorShown = show;
-        if (!m_cursorShown)
+        if (!m_cursorShown && !m_pointerGrabbed)
         {
             m_cursorHiddenPosition = GetSystemCursorPositionNormalizedInternal(s_xcbScreen->root);
-
             SetSystemCursorPositionNormalized(AZ::Vector2(0.5f, 0.5f));
         }
-        else if (cursorWasHidden)
+        else if (m_cursorShown && cursorWasHidden && !m_pointerGrabbed)
         {
             SetSystemCursorPositionNormalizedInternal(s_xcbScreen->root, m_cursorHiddenPosition);
         }
@@ -579,21 +707,18 @@ namespace AzFramework
         case XCB_FOCUS_IN:
             {
                 const xcb_focus_in_event_t* focusInEvent = reinterpret_cast<const xcb_focus_in_event_t*>(event);
-                if (m_focusWindow != focusInEvent->event)
+                if (m_focusWindow != focusInEvent->event && m_focusWindow != XCB_WINDOW_NONE)
                 {
-                    if (m_focusWindow != XCB_WINDOW_NONE)
-                    {
-                        HandleCursorState(m_focusWindow, SystemCursorState::UnconstrainedAndVisible);
-                    }
+                    HandleCursorState(m_focusWindow, SystemCursorState::UnconstrainedAndVisible);
+                }
 
-                    m_focusWindow = focusInEvent->event;
+                m_focusWindow = focusInEvent->event;
 
-                    // If the cursor state is Unknown, then calling HandleCursorState would hide the cursor, 
-                    // but we should only hide the cursor if m_systemCursorState is explicitly hidden.
-                    if(SystemCursorState::Unknown != m_systemCursorState) 
-                    {
-                        HandleCursorState(m_focusWindow, m_systemCursorState);
-                    }
+                // Always re-apply cursor state on focus-in (even if m_focusWindow is unchanged)
+                // so a compositor-released grab is cleanly restored.
+                if (SystemCursorState::Unknown != m_systemCursorState)
+                {
+                    HandleCursorState(m_focusWindow, m_systemCursorState);
                 }
 
                 auto* interface = AzFramework::XcbConnectionManagerInterface::Get();
@@ -603,7 +728,14 @@ namespace AzFramework
         case XCB_FOCUS_OUT:
             {
                 const xcb_focus_out_event_t* focusOutEvent = reinterpret_cast<const xcb_focus_out_event_t*>(event);
+                UngrabPointer();
                 HandleCursorState(focusOutEvent->event, SystemCursorState::UnconstrainedAndVisible);
+                if (s_xcbConnection)
+                {
+                    const uint32_t cursorNone = XCB_NONE;
+                    xcb_change_window_attributes(s_xcbConnection, focusOutEvent->event, XCB_CW_CURSOR, &cursorNone);
+                    xcb_flush(s_xcbConnection);
+                }
 
                 ProcessRawEventQueues();
                 ResetInputChannelStates();
